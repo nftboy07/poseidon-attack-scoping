@@ -1,0 +1,376 @@
+                            Survey of attacks on Poseidon and Poseidon2
+                 Lorenzo Grassi, Christian Rechberger, Markus Schofnegger, Dmitry Khovratovich
+
+                                                            22 November 2024
+
+
+1         Introduction
+Poseidon and Poseidon2 were introduced in [GKR+21] and [GKS23].
+
+Poseidon. Poseidon is a sponge hash function defined over a prime field F of large prime order (≥ 32 bits). Its
+underlying permutation is Poseidonπ , which operates over a state of t elements in F.
+   The inner components of Poseidonπ are
+
+      • the S-box that implements the power mapping x 7→ xd , where d ≥ 3 is the smallest integer satisfying
+        gcd(d, p − 1) = 1 (in order to ensure invertibility),
+      • the MDS matrix M ∈ Ft×t which is chosen such that no infinitely long subspace trails exist [GRS21], and
+      • pseudo-random round constants cjr (generated using the Grain LFSR [HJM07]).
+
+      Based on the Hades design strategy [GLR+20], Poseidonπ applies the following sequence for an input
+a11 , a12 , . . . , a1t :
+     1. Repeat for RF /2 rounds:
+                                                (i)   (i)          (i)                                                       (i)       (i)   (i)
+            (a) Apply round constants to (a1 , a2 , . . . , at ), 1 ≤ i ≤ RF /2 and obtain (b1 , b2 , . . . , bt ).
+                                                                         (i)     (i)         (i)
+            (b) Apply S-boxes to each element and obtain (c1 , c2 , . . . , ct ).
+                                                       (i)   (i)           (i)           (i+1)      (i+1)               (i+1)
+            (c) Apply MDS matrix and obtain (d1 , d2 , . . . , dt ) = (a1                        , a2         , . . . , at         )
+
+     2. Repeat for RP rounds:
+                                                (i)   (i)          (i)                        (i)       (i)            (i)
+            (a) Apply round constants to (a1 , a2 , . . . , at ) and obtain (b1 , b2 , . . . , bt );
+                                                                                       (i)   (i)              (i)
+            (b) Apply S-boxes to the last element only and obtain (c1 , c2 , . . . , ct )
+                                                       (i)   (i)           (i)           (i+1)      (i+1)               (i+1)
+            (c) Apply MDS matrix and obtain (d1 , d2 , . . . , dt ) = (a1                        , a2         , . . . , at         )
+
+     3. Repeat for RF /2 rounds:
+                                                (i)   (i)          (i)                                                       (i)       (i)   (i)
+            (a) Apply round constants to (a1 , a2 , . . . , at ), 1 ≤ i ≤ RF /2 and obtain (b1 , b2 , . . . , bt );
+                                                                         (i)     (i)         (i)
+            (b) Apply S-boxes to each element and obtain (c1 , c2 , . . . , ct )
+                                                       (i)   (i)           (i)           (i+1)      (i+1)               (i+1)
+            (c) Apply MDS matrix and obtain (d1 , d2 , . . . , dt ) = (a1                        , a2         , . . . , at         )
+We denote R = RP + RF .
+   Instances of Poseidon with 128 bits of security are given in Table 1. In the sponge mode, we fix the capacity
+c and the rate r = t − c. For example, if log2 |F| ≈ 256, then we set c = 1 for a security level of 128 bits.
+
+
+
+
+                                                                          1
+                                    Name           Field        (log2 (p), t, d)          RF , RP
+                                 Poseidon        BLS12-381          (256, 3, 5)             8, 57
+                                 Poseidon        BLS12-381          (256, 4, 5)             8, 57
+                                 Poseidon2       Goldilocks          (64, 8, 7)             8, 22
+                                 Poseidon2       Goldilocks         (64, 12, 7)             8, 22
+                                 Poseidon2             M31          (31, 16, 5)             8, 14
+                                 Poseidon2             M31          (31, 24, 5)             8, 22
+
+Table 1:   Instances of Poseidon and Poseidon2 that claim 128-bit security.                BLS381 scalar =
+0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001. Goldilocks = 264 − 232 + 1. M31 = 231 − 1
+
+
+Poseidon2. Poseidon2 is defined over the same prime fields F of Poseidon. It is also based on a permutation,
+but it can be used both within the sponge mode and the feed-forward (compression) mode. Additional differences
+are the following.
+
+    • An extra matrix multiplication step precedes the first round. This hardens algebraic approaches attempting
+      to skip the first round.
+    • The matrices in both the external and internal rounds are non-MDS ones (i.e., they have a branch number
+      less than t − 1).
+    • The round constants in the internal rounds are added at the S-box position only rather than all elements.
+
+Instances of Poseidon2 with 128-bit security are given in Table 1.
+
+1.1    Additional parametrization
+In order to get more meaningful security definitions, we introduce an additional parametrization to get a family
+almost identical of Poseidon and Poseidon2 functions. Concretely, for each parameter set, consisting of the field
+size p, the state size t, the round numbers RF , RP , the matrix M , and S-box of degree d, we define 2128 instances
+of Poseidonp,t,RF ,RP ,M,d , denoted as
+
+                                         Poseidonp,t,RF ,RP ,M,d [         i
+                                                                         |{z}        ],
+                                                                     128-bit value
+
+where round constants are generated as
+
+                                  rjk = SHAKE128(p, t, RF , RP , M, d, i, j, k) mod p.
+
+We obtain parametrization of Poseidon2 in the same way.
+
+
+2     Security claims
+Definition 1. The hash function family H = {hi }1≤i≤N , defined over |F|∗ with an r-element output, is called
+collision-resistant if for any adversary A, who gets a random instance index i as input, it is infeasible to generate
+a collision for hi ∈ H faster than in |F|r/2 .
+
+Definition 2. The hash function family H = {hi }1≤i≤N , defined over |F|∗ with an r-element output, is called
+preimage-resistant if for any adversary A, who gets a random instance index i and an image V as input, it is
+infeasible to find M such that hi (M ) = V faster than in |F|r/2 .
+Definition 3. The hash function family H = {hi }1≤i≤N , defined over |F|∗ with an r-element output, is called
+correlation-intractable for the relation R if for any adversary A, who gets a random instance index i, it is infeasible
+to find M1 , . . . , Mr and V1 , . . . , Vr such that
+
+                              ∀j hi (Mj ) = Vj   and   R(M1 , . . . , Mr , V1 , . . . , Vr ) = true
+
+faster than in |F|r .
+
+
+                                                            2
+Definition 4. The family of bijective functions P = {pi }1≤i≤N over Ft is called r-CICO-resistant if for any
+adversary A, who gets a random instance index i, it is infeasible to find a1 , . . . , at−r and b1 , . . . , bt−r such that
+
+                                       pi (a1 , . . . , at−r , 0, . . . , 0) = (b1 , . . . , bt−r , 0, . . . , 0)
+                                                               | {z }                               | {z }
+                                                              r entries                             r entries
+
+faster than in |F|r .
+
+
+3       Attacks
+3.1     Bruteforce attacks
+A naive collision attack on Poseidon with an ℓ-element output takes |F|ℓ/2 calls to Poseidonπ . A preimage attack
+on Poseidon with an ℓ-element output takes
+    • |F|min(ℓ,c) calls if we work with a short message of length up to t − c elements (we either invert on |F|c outputs
+      or try |F|ℓ inputs), or
+
+    • |F|min(ℓ,c/2) calls if we work with a message longer than t − c elements using MitM.
+    A naive CICO attack on Poseidonπ with χ elements fixed costs |F|χ calls.
+
+3.2     Statistical Attacks
+3.2.1    Differential, Linear, and Rebound attacks
+The design documents of Poseidon and Poseidon2 contain some claims about the resistance against both kinds
+of attacks but no concrete attack on any number of rounds was given.
+
+3.2.2    Subspace Trails
+These attacks [GRR16] exploit the existence of trails of (invariant) subspaces that persist when applying the
+permutation’s round function multiple times. In particular, let U ⊆ Fd ⊂ Ft be a proper subspace and R : Ft → Ft
+be the round function applied to a t-element state. Then U generates an invariant subspace trail for R of length r
+if
+                                   R(U + ai ) = U + ai+1 ∀ai ∈ Ft , ∀ai+1 ∈ U c
+for i ∈ {0, . . . , r − 1}. The subspace trail is infinitely long if the above relation holds for arbitrary r. Similarly, if
+a sequence of proper subspaces (V0 , . . . , Vl−1 ) repeats after l applications of the round function, V0 generates an
+infinitely long iterative subspace trail of period l. In both cases, such a structure means that there is a probability
+of 1 for certain differences (contained in a subspace) propagating through the round function.
+    The existence of subspace trails is heavily related to the definition of the linear layer. They are also particularly
+interesting for permutations with partial nonlinear layers, since in this case the attacker has more freedom when
+constructing suitable subspaces U or V0 which satisfy the above condition.
+    For Poseidon, this has first been shown in [KR21] and [BCD+20], where the authors find valid instances of the
+hash function which are vulnerable against this approach (i.e., where the linear layer is vulnerable). These results
+affected concretely proposed instances for Starkad, a version of Poseidon over binary extension fields, but not
+Poseidon itself.1 A more complete and generic study of subspace trails for this type of permutations was then
+published in [GRS21], where the authors also show how to choose the linear layers such that no invariant subspace
+trails of infinitely long iterative subspace trails exist. The instance generation script of Poseidon was adapted
+accordingly following these results, and instances of Poseidon and Poseidon2 generated by todays’s instance
+generation scripts (both for large and small primes) are secure against this attack vector.
+   1 While Poseidon was in general affected by the results, the instances proposed for Poseidon following the original instance generation
+
+script were secure.
+
+
+
+
+                                                                           3
+Preimage Attack with Subspace Trails. While the above description can be used as a distinguisher for the
+internal rounds of Poseidonπ , it does not take into account the external rounds of the permutation and the hash
+function itself. However, it has been shown in [BCD+20] how the existence of subspace trails can be exploited to
+mount a preimage attack on the actual hash function. The general idea of the attack is to exploit the definition
+of a weak linear layer in order to linearize the internal rounds. The result of this linearization is that an arbitrary
+number of internal rounds can algebraically be described by a constant number of equations. With a secure linear
+layer, an attacker is instead forced to add a number of equations which is linear in the number of internal rounds.
+    In more detail, the authors of [BCD+20] observe that the dimension of a subspace trail is related to the
+multiplicative order of the matrix, and that matrices with low multiplicative order lead to higher-dimensional
+subspace trails which satisfy the condition outlined above. Indeed, let V = ⟨M (e0 ), M 2 (e0 ), . . . , M r (e0 ⟩, where M
+is the linear layer and e0 = (1, 0, . . . , 0) is the first unit vector. Then, for every v ∈ V c and x ∈ Ft ,
+                      v · R1 (x) = M T (v) · S(x + c1 ) = M T (v) + ·(x + c1 ) = v · M (x) + v · M (c1 )
+if the first coordinate of M (v) is zero, where R1 denotes one internal round with nonlinear layer S and c1 ∈ Ft is
+the round constant vector in that round. Inductively considering r rounds, it holds that
+                                                                      r
+                                                                      X
+                                          v · F (x) = v · M r (x) +         v · M r+1−i (ci ),                         (1)
+                                                                      i=1
+
+where F (x) denotes the application of r internal rounds to x. We refer to [BCD+20] for more details and a proof.
+Importantly, the dimension of V c is D = dim(V c ) = t − min(h, r), where h is the multiplicative order of M . In their
+attack, the authors consider an involutory matrix M (i.e., h = 2), which means that dim(V c ) = t − 2 for arbitrary
+r ≥ 2. In particular, following Eq. (1), there exist two matrices U1 ∈ FD×t and U2 ∈ F(t−D)×t such that
+                                                                      r
+                                                                      X
+                                                            r
+                                             U1 y = U1 (M (x) +             M r+1−i (ci )),
+                                                                      i=1
+                                             U2 y = U2 F (x).
+These relations allow to replace the equations describing r partial rounds by a constant number of affine equations.
+Indeed, guessing t − D output elements at the end of the internal rounds allows to replace the other elements by
+affine equations in D input elements.
+    This particular attack is based on the multiplicative order of the linear layer. However, the same idea is applicable
+in any case where V has a sufficiently large dimension. The approach always consists in replacing otherwise nonlinear
+equations for the internal rounds with affine equations, making the resulting equation system significantly easier to
+solve and keeping the cost constant for an arbitrary number of internal rounds.
+
+3.3     Algebraic attacks
+3.3.1   Interpolation attacks
+The interpolation attack aims to reduce one of the main problems (collision, preimage, CICO) to a single-variable
+polynomial equation of degree D. Assuming that all coefficients of the polynomial are recovered with complexity
+C, a root can be found with complexity D log22 D log2 (D|F|) operations in F [GG13][Cor. 14.16].
+   There are several variants of the interpolation attack on different instances of Poseidon.
+   • For the CICO-problem with one fixed element we aim to recover the representation of one output element as a
+     polynomial of one unknown input element (with other elements fixed). The total degree is dR , and hence the
+     polynomial has at most dR + 1 ≈ dR terms.2 We evaluate the polynomial on dR inputs and then recover the
+     coefficients using an FFT, spending not more than dR log2 (dR ) operations. The complexity of root finding is
+     similar. For example, for |F| ≈ 2256 , d = 5, R = 65 we obtain that the complexity of the interpolation attack
+     is about 2165 .
+   • Following a bounty call declared by the Ethereum Foundation3 , the CICO problem of R rounds was reduced to
+     an interpolation attack on R − 2 rounds by carefully selecting inputs [Bou23].As a result, they claim an attack
+     on R rounds of Poseidon with cost dR−2 (R − 2) logd (R − 2). In particular, for d = t = 3 and R = 21 they
+     have a practical attack with cost 244 (the units are not specified but the growth rate of attack complexities
+     matches the theoretical estimate).
+  2 The upper bound dR is a good estimate in sufficiently large prime fields.
+  3 https://www.zkhashbounties.info/
+
+
+
+
+                                                                  4
+3.3.2    Gröbner Basis Attacks: Theory
+Gröbner basis attacks are especially strong against primitives described as a sequence of simple algebraic operations.
+Then the attack is as follows.
+  1. Express one of problems (collision, preimage, etc.) as a system of V algebraic equations in M variables such
+     that a solution to it immediately gives a solution to the problem.
+  2. Compute the Gröbner basis in some order, typically the degrevlex order for performance reasons.
+  3. Convert the result to the lex order, which should yield a univariate polynomial.
+  4. Factorize the polynomial and derive the entire solution from one of its roots.
+    The complexity of computing the Gröbner basis in the degrevlex order for regular systems is estimated as
+                                                                        ω 
+                                                                 V + Dreg
+                                       CGB−drl (V, Dreg ) ∈ O                  ,
+                                                                   Dreg
+                                                                                                  P
+where 2 ≤ ω < 3 is the linear algebra exponent, and Dreg is the degree of regularity computed as i di − 1, where
+di is the degree of the i-th equation.
+    This estimate is quite loose mostly because the value of ω is quite dependent on the equation system’s sparsity
+and because the actual degree of regularity, i.e., the maximum degree achieved during the computation, may differ
+from the theoretical estimate significantly.
+    The complexity of converting the term order in a Gröbner basis using the FGLM algorithm is upper-bounded
+by the same number CGB−drl (V, Dreg ).
+
+3.3.3    Gröbner Basis Attacks: Practice
+For the CICO problem with χ elements fixed we compose a system of equations. Concretely, we assign variables to
+         (i)   (i)    (i)
+   • (b1 , b2 , . . . , bt ) for i ∈ [2; RF /2] ∪ [R − RF /2 + 1; R]
+        (i)
+   • bt for i ∈ [RF /2 + 1; R − RF /2]
+In total we have t(RF − 1) + RP variables. We also add equations:
+                                                                   (i)         (i)                (i)   (i)         (i)
+   • χ linear equations for round 1 which link known c1 , . . . , cχ with (b1 , b2 , . . . , bt )
+                                                            (i)    (i)          (i)
+   • t(RF − 2) equations of degree d that relate (b1 , b2 , . . . , bt ) S-box inputs of the current rounds to the ones
+                          (i+1) (i+1)            (i+1)
+     of the next rounds (b1    , b2   , . . . , bt     ) – for i from 2 to RF /2 − 1 and from R − RF /2 + 1 to RF − 1
+                                                (R /2)     (R /2)              (R /2)             (R /2+1)                (R /2+t)
+   • t equations of degree d that relate (b1 F           , b2 F     , . . . , bt F       ) to bt F             ), . . . , bt F       ).
+   • RP − 2χ − t equations of degree d for the internal rounds.
+                                              (R−RF /2+1)         (R−RF /2+1)                (R−RF /2+1)             (R−RF /2)              (R−RF /2−t+1)
+   • t equations of degree d that relate (b1                , b2                   , . . . , bt               ) to bt            ), . . . , bt              ).
+                                                                             (R)            (R)               (R)   (R)          (R)
+   • χ equations of degree d for round R which link known d1 , . . . , dχ                         with (b1 , b2 , . . . , bt )
+We can vary equations for internal rounds to make the system over- or underdefined. Currently, the number of
+variables equals the number of equations.
+   Assuming regularity of this system of equations and taking ω = 2.8, we get M = V = t(RF − 1) + RP and
+Dreg = (V − χ)(d − 1). Hence, the first step of the Gröbner basis attack costs approximately
+                                                              ω                             Vω
+                                                                                 dd
+                                                                        
+                                             Vd − χ(d − 1)
+                                                                    ≈                               .
+                                                  V                          (d − 1)d−1
+
+For Poseidon-256 with t = 3 we would hope to have CGB−drl ≈ 2292ω .
+    However, we know from practical experiments that the degree of regularity of Poseidon-based systems grows
+slower than expected.4 In some cases, the degree of regularity is by the factor of 2 or 3 smaller than expected, and
+grows at smaller rate. It is unclear how to extrapolate this behaviour to the full system properly.
+  4 https://asdm.gmbh/2021/06/28/gb_experiment_summary/
+
+
+
+
+                                                                    5
+    Another result [Mei22] shows that for some reduced versions of Poseidon the cost of finding a degrevlex basis
+grows exponentially at the rate about 25.5R for d = 3.
+    The Faugere-Perret report [BSGL20] claims the degree of the univariate polynomial of the lex GB for the CICO
+problem as Cu = dχRF +RP −2χ+1 , which yields the same complexity as for the interpolation attack. Here Cu is an
+estimate of the FGLM step complexity. It is not clear if actual attack complexities follow this estimate.
+    Steiner [Ste24] reports a custom-order Gröbner basis for all instances of Poseidon. He additionally shows that
+converting this basis to a lex basis with FGLM would cost the same Dω cost as for a regular DRL-constructed
+basis, and estimate D as D = dχRP +RF , thus yielding the same complexity as Faugere and Perret. However this
+construction has not been independently verified yet.
+
+3.4       Breaking special properties
+The authors of [BSGL20] show that a zero-sum distinguisher can be constructed for a version with fewer external
+rounds (6 instead of 8) but more internal rounds than a canonical instance.
+
+3.5       Concrete Attacks on Poseidon and Poseidon2 Instances
+In Table 2 we summarize existing attacks on instances of Poseidon and Poseidon2. These are based on concrete
+analysis results in the literature. We emphasize that these instances either use arguably unusual parameters (e.g.,
+overly high security levels) or reduced round numbers. Still, they are valuable approaches and can act as a starting
+point for new any analysis results.
+
+Table 2: Concrete attacks on Poseidon and Poseidon2, where n = ⌈log2 (p)⌉ and M is the security level in bits.
+We give the number of attacked rounds together with the actual round numbers for the corresponding instances in
+parentheses. The algebraic attack from [BCD+20] likely also applies to Poseidon2, although it was not the target
+of the analysis.
+
+             Target                    Type              (n, t, d, M )           RF , RP    Complexity           Source
+               π                                                                                      61
+ Poseidon                        ZS distinguisher       (62, 12, 3, 128)   6 (8), 45 (40)            2          [BCD+20]
+ Poseidonπ                       ZS distinguisher      (126, 14, 3, 256)   6 (8), 87 (83)           2125        [BCD+20]
+ Poseidon                        Algebraic∗            (126, 14, 3, 256)   8 (8), ∞ (−)             2236   [BCD+20; KR21]
+ Poseidon, Poseidon2             Algebraic            (128, 24, 3, 1024)   8 (8), 85 (85)        2712.98         [ABM24]
+ Poseidon, Poseidon2             Algebraic∗∗           (128, 12, 5, 512)   8 (8), 57 (57)        2430.71         [ABM24]
+ Poseidon, Poseidon2             Algebraic∗∗            (128, 9, 7, 384)   8 (8), 57 (57)        2351.56         [ABM24]
+                                                  ∗
+                                                     Assuming weak linear layer.
+∗∗
+     Only the first step of the attack (Gröbner basis computation) is below the security level, the complexity of the remaining
+                                                   steps significantly exceeds it.
+
+
+
+References
+[ABM24]         Tomer Ashur, Thomas Buschman, and Mohammad Mahzoun. “Algebraic Cryptanalysis of the HADES
+                Design Strategy: Application to Poseidon and Poseidon2”. In: ACISP (2). Vol. 14896. Lecture Notes
+                in Computer Science. Springer, 2024, pp. 225–244 (cit. on p. 6).
+[BCD+20]        Tim Beyne, Anne Canteaut, Itai Dinur, Maria Eichlseder, Gregor Leander, Gaëtan Leurent, et al. “Out
+                of Oddity - New Cryptanalytic Techniques Against Symmetric Primitives Optimized for Integrity Proof
+                Systems”. In: CRYPTO 2020. Vol. 12172. LNCS. 2020, pp. 299–328 (cit. on pp. 3, 4, 6).
+[Bou23]         Clemence Bouvier. “Cryptanalysis and design of symmetric primitives defined over large finite fields”.
+                PhD thesis. Sorbonne Université, France, 2023 (cit. on p. 4).
+[BSGL20]        Eli Ben-Sasson, Lior Goldberg, and David Levit. “Stark friendly hash – survey and recommendation”.
+                In: Cryptology ePrint Archive (2020). available at https://eprint.iacr.org/2020/948.pdf (cit. on
+                p. 6).
+[GG13]          J. von zur Gathen and J. Gerhard. Modern Computer Algebra, Third edition. 2013 (cit. on p. 4).
+
+
+
+
+                                                                 6
+[GKR+21]   Lorenzo Grassi, Dmitry Khovratovich, Christian Rechberger, Arnab Roy, and Markus Schofnegger.
+           “Poseidon: A New Hash Function for Zero-Knowledge Proof Systems”. In: USENIX Security Sympo-
+           sium. USENIX Association, 2021, pp. 519–535 (cit. on p. 1).
+[GKS23]    Lorenzo Grassi, Dmitry Khovratovich, and Markus Schofnegger. “Poseidon2: A Faster Version of the
+           Poseidon Hash Function”. In: AFRICACRYPT 2023. Vol. 14064. LNCS. 2023, pp. 177–203 (cit. on
+           p. 1).
+[GLR+20]   Lorenzo Grassi, Reinhard Lüftenegger, Christian Rechberger, Dragos Rotaru, and Markus Schofneg-
+           ger. “On a Generalization of Substitution-Permutation Networks: The HADES Design Strategy”. In:
+           EUROCRYPT 2020. Vol. 12106. LNCS. 2020, pp. 674–704 (cit. on p. 1).
+[GRR16]    Lorenzo Grassi, Christian Rechberger, and Sondre Rønjom. “Subspace Trail Cryptanalysis and its
+           Applications to AES”. In: IACR Trans. Symmetric Cryptol. 2016.2 (2016), pp. 192–225 (cit. on p. 3).
+[GRS21]    Lorenzo Grassi, Christian Rechberger, and Markus Schofnegger. “Proving Resistance Against Infinitely
+           Long Subspace Trails: How to Choose the Linear Layer”. In: IACR Trans. Symmetric Cryptol. 2021.2
+           (2021), pp. 314–352 (cit. on pp. 1, 3).
+[HJM07]    Martin Hell, Thomas Johansson, and Willi Meier. “Grain: a stream cipher for constrained environ-
+           ments”. In: Int. J. Wirel. Mob. Comput. 2.1 (2007), pp. 86–93. doi: 10.1504/IJWMC.2007.013798
+           (cit. on p. 1).
+[KR21]     Nathan Keller and Asaf Rosemarin. “Mind the Middle Layer: The HADES Design Strategy Revisited”.
+           In: EUROCRYPT 2021. Vol. 12697. LNCS. 2021, pp. 35–63 (cit. on pp. 3, 6).
+[Mei22]    Silke Meijer. “Understanding Gröbner basis attacks against algebraic ciphers”. In: (2022). available at
+           https://pure.tue.nl/ws/portalfiles/portal/226600422/Thesis_BTW_Meijer.pdf (cit. on p. 6).
+[Ste24]    Matthias Johann Steiner. “A Zero-Dimensional Gröbner Basis for Poseidon”. In: IACR Cryptol. ePrint
+           Arch. (2024), p. 310 (cit. on p. 6).
+
+
+
+
+                                                       7
+
